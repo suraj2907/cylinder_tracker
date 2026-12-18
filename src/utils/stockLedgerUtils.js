@@ -44,6 +44,7 @@ function toDateOnly(value) {
 // Which ledger item_type (if any) a catalog item corresponds to.
 function ledgerItemType(item) {
   const name = (item.name || '').toLowerCase();
+  if (/empty|khali/.test(name)) return null;
   if (name.includes('19.2')) return '19.2kg';
   if (name.includes('21')) return '21kg';
   return null;
@@ -54,7 +55,7 @@ function ledgerItemType(item) {
 // the ledger's last entry (including today/future dates), replays real purchases/sales
 // forward from the ledger's last known point. Items without ledger coverage fall back
 // to live current_stock for every date.
-export function getItemQtyAsOf(item, targetDate, ledgerRows = [], { purchaseBills = [], bills = [] } = {}) {
+export function getItemQtyAsOf(item, targetDate, ledgerRows = [], { purchaseBills = [], bills = [], stockAdjustments = [] } = {}) {
   if (!item) return 0;
   const target = toDateOnly(targetDate);
   if (!target || target < BUSINESS_INCEPTION_DATE) return 0;
@@ -63,6 +64,11 @@ export function getItemQtyAsOf(item, targetDate, ledgerRows = [], { purchaseBill
 
   if (!itemType) {
     let qty = parseFloat(item.current_stock) || 0;
+    for (const adjustment of stockAdjustments) {
+      if (adjustment.item_id === item.id && toDateOnly(adjustment.created_at) > target) {
+        qty -= Number(adjustment.adjustment_qty) || 0;
+      }
+    }
     const lastLedgerDate = (ledgerRows || []).reduce((latest, row) =>
       row.entry_date > latest ? row.entry_date : latest, '');
     if (target < lastLedgerDate) return qty;
@@ -104,6 +110,7 @@ export function getItemQtyAsOf(item, targetDate, ledgerRows = [], { purchaseBill
   const matchesItem = (line) => {
     if (line.item_id && line.item_id === item.id) return true;
     const desc = (line.description || line.item_name || line.name || '').toLowerCase();
+    if (/empty|khali/.test(desc)) return false;
     const itemName = (item.name || '').toLowerCase();
     if (itemName.includes('19.2') && (desc.includes('19.2') || desc.includes('commercial'))) return true;
     if (itemName.includes('21') && desc.includes('21')) return true;

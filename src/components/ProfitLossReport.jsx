@@ -16,6 +16,7 @@ function formatLocalYMD(d) {
 export default function ProfitLossReport({
   items = [],
   purchaseBills = [],
+  stockAdjustments = [],
   bills = [],
   expenses = [],
   itemStockLedger = []
@@ -69,7 +70,7 @@ export default function ProfitLossReport({
       .filter(p => p.purchase_date >= startDate && p.purchase_date <= endDate)
       .reduce((sum, p) => sum + (parseFloat(p.cgst) || 0) + (parseFloat(p.sgst) || 0), 0);
 
-    const stockTransactions = { purchaseBills, bills };
+    const stockTransactions = { purchaseBills, bills, stockAdjustments };
     const openingStockValue = getTotalStockValueAsOf(prevDate, items, itemStockLedger, stockTransactions);
     const closingStockValue = getTotalStockValueAsOf(endDate, items, itemStockLedger, stockTransactions);
 
@@ -108,7 +109,7 @@ export default function ProfitLossReport({
       totalExpenses: Number.isFinite(totalExpenses) ? totalExpenses : 0,
       netProfit
     };
-  }, [items, purchaseBills, bills, expenses, dateRange, itemStockLedger]);
+  }, [items, purchaseBills, bills, expenses, dateRange, itemStockLedger, stockAdjustments]);
 
   const exportExcel = () => {
     const data = [
