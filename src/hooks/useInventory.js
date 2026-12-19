@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '../utils/supabaseClient';
 import ledgerFallback from '../data/itemStockLedgerFallback.json';
 import { getItemQtyAsOf } from '../utils/stockLedgerUtils';
@@ -12,7 +12,9 @@ export function useInventory(currentUser) {
   const [itemStockLedger] = useState(ledgerFallback || []);
   const [loading, setLoading] = useState(true);
 
+  const fetchVersion = useRef(0);
   const fetchData = useCallback(async () => {
+    const version = ++fetchVersion.current;
     try {
       setLoading(true);
       // item_stock_ledger has no backing table in Supabase (confirmed PGRST205 "not found in schema
@@ -26,6 +28,7 @@ export function useInventory(currentUser) {
         fetch('/api/db?table=bills', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
       ]);
 
+      if (version !== fetchVersion.current) return;
       if (resItems && resPurchases && resAdj && resPartyPrices && resBills) {
         setItems(resItems || []);
         setPurchaseBills(resPurchases || []);
@@ -49,6 +52,7 @@ export function useInventory(currentUser) {
         supabase.from('bills').select('*')
       ]);
 
+      if (version !== fetchVersion.current) return;
       setItems(itemsData || []);
       setPurchaseBills(purchasesData || []);
       setStockAdjustments(adjustmentsData || []);
@@ -57,7 +61,7 @@ export function useInventory(currentUser) {
     } catch (e) {
       console.error("Error loading inventory data:", e);
     } finally {
-      setLoading(false);
+      if (version === fetchVersion.current) setLoading(false);
     }
   }, []);
 
@@ -66,33 +70,21 @@ export function useInventory(currentUser) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
 
-    // Setup Realtime postgres changes channel for items and inventory
+    // Refresh stock and its dated movements together after inventory changes.
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(fetchData, 150);
+    };
     const channel = supabase
       .channel('inventory_realtime_sync')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'items' },
-        (payload) => {
-          console.log('⚡ Realtime Items Stock Event:', payload);
-          if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
-            const updated = payload.new;
-            setItems(prev => {
-              const idx = prev.findIndex(it => it.id === updated.id);
-              if (idx >= 0) {
-                const next = [...prev];
-                next[idx] = updated;
-                return next;
-              }
-              return [...prev, updated];
-            });
-          } else if (payload.eventType === 'DELETE') {
-            setItems(prev => prev.filter(it => it.id !== payload.old.id));
-          }
-        }
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_adjustments' }, refresh)
       .subscribe();
-
+    window.addEventListener('focus', refresh);
     return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
       supabase.removeChannel(channel);
     };
   }, [fetchData]);

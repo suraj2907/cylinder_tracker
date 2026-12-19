@@ -15,3 +15,11 @@ test('historical accessory stock reverses later sales without changing current s
 test('stock valuation rounds after multiplying the tax-exclusive unit cost', () => {
   assert.equal(getTotalStockValueAsOf('2026-09-30', [regulator, cylinder], ledger, { bills: sales }), 11458.14);
 });
+
+test('December adjustment affects closing stock from its business date', () => {
+  const item = { id: 'empty', name: 'Empty 19.2', current_stock: 109, purchase_price: 2100 };
+  const movements = { stockAdjustments: [{ item_id: 'empty', created_at: '2026-12-16T06:30:00Z', adjustment_qty: 50 }] };
+  assert.equal(getItemQtyAsOf(item, '2026-11-30', ledger, movements), 59);
+  assert.equal(getItemQtyAsOf(item, '2026-12-15', ledger, movements), 59);
+  assert.equal(getItemQtyAsOf(item, '2026-12-16', ledger, movements), 109);
+});

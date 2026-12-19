@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { purchaseTaxForReport } from '../utils/purchaseCalculations';
 import DateRangePicker from './DateRangePicker';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -68,7 +69,7 @@ export default function ProfitLossReport({
     // 6. Tax Receivable (Purchase GST portion: CGST + SGST directly from purchaseBills)
     const taxReceivable = (purchaseBills || [])
       .filter(p => p.purchase_date >= startDate && p.purchase_date <= endDate)
-      .reduce((sum, p) => sum + (parseFloat(p.cgst) || 0) + (parseFloat(p.sgst) || 0), 0);
+      .reduce((sum, p) => sum + purchaseTaxForReport(p), 0);
 
     const stockTransactions = { purchaseBills, bills, stockAdjustments };
     const openingStockValue = getTotalStockValueAsOf(prevDate, items, itemStockLedger, stockTransactions);

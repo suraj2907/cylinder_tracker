@@ -29,3 +29,11 @@ export function calculatePurchase(lines, { rateIncludesTax = true, billDiscount 
     discount
   };
 }
+
+export function purchaseTaxForReport(invoice) {
+  const splitTax = roundMoney(Number(invoice.cgst || 0) + Number(invoice.sgst || 0));
+  if (!splitTax || invoice.total_amount == null || invoice.taxable_amount == null) return splitTax;
+  // The two separately rounded tax halves can exceed the invoice GST by one paisa.
+  const invoiceTax = roundMoney(Number(invoice.total_amount) - Number(invoice.taxable_amount));
+  return Math.round(splitTax * 100) - Math.round(invoiceTax * 100) === 1 ? invoiceTax : splitTax;
+}
